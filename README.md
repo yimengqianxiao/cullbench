@@ -1,5 +1,7 @@
 # 选片台 · CullBench
 
+**简体中文** | [English](README.en.md)
+
  ## 前言
 
   这是一位对coding一窍不通的摄影爱好者，借助 Claude Code + DeepSeek许愿式开发出来的选片工具。
