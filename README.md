@@ -1,14 +1,21 @@
 # 选片台 · CullBench
-前言：这是一位对coding一窍不通的摄影爱好者借助Claude Code+DeepSeek许愿式开发出的选片工具，旨在解决本人从自己使用A7RV拍摄中发现的痛点：拍摄中经常有虚焦、动态模糊或其他质量/曝光问题的图，不幸本人喜欢多(制)张(造)连(拉)拍(圾)，raw文件又太大，人肉一张张点开分辨再筛选太耗精力，而这种重复劳动恰好是AI适于帮助解决的。上述痛点被该工具较好地解决后，又为其添加了按识别的照片主题使用CLIP进行分类方便筛选的功能。此后，本人贪得无厌继续许愿，为其加上LAION审美模型冀其帮助筛选出拍得“不好”的照片（但经测试感觉这模型审美不咋样）虽然成品较(非)为(常)简陋，但我认为其中的一些思路可以为更多有需要的开发者提供参考（以及节省开发类似软件时花的token），故上传至GitHub开源（我不行了为什么我会写出这种风格的文字）
-本README.md文件除了上面几行字为本人所写外几乎都由蓝色大肥鱼生成（因为我根本不知道正经的README咋写qaq）
 
-**English TL;DR** — CullBench is a local-first desktop culling desk for camera
-RAW/JPEG/HEIF files. It reads only the first 6 MB of each file to pull the
-embedded JPEG preview, compares sharpness **within shooting sessions** instead
-of across scenes, distinguishes motion blur from defocus with a structure
-tensor, and can optionally add fully local CLIP theme labels plus LAION
-aesthetic scores. Nothing is uploaded, no API keys are used, and originals are
-never deleted — rejects go to the system trash. MIT licensed.
+ ## 前言
+
+  这是一位对coding一窍不通的摄影爱好者，借助 Claude Code + DeepSeek许愿式开发出来的选片工具。
+
+  起因是本人用A7R5拍摄时，不乏虚焦、动态模糊，或者其他有质量问题的照片。偏偏本人喜欢连拍（aka批量制造垃圾），RAW
+  文件又大，一张张点开分辨再筛选太耗精力，而这种重复劳动恰好是 AI 适合解决的。
+
+  痛点既除，又加之以用 CLIP 按照片主题分类的功能，方便筛选。此后仍贪得无厌，继续许愿，给它加了 LAION
+  审美模型，冀其筛出拍得「不好」的照片——此模型审美虽不太靠谱，但这个思路我认为值得保留。
+
+  而「留下思路」也正是我开源这个有（非）些（常）简陋的成品之原因——为有需要的vibe coders提供参考，省下开发类似软件要烧的 token。
+
+
+  > 本 README 除上面几段外，几乎都由蓝色大肥鱼生成（因为我确实不知道正经的 README 该怎么写 qaq）
+
+  > 好吧其实这段也被肥鱼润色过了
 
 ![界面截图](docs/screenshot.png)
 
@@ -19,7 +26,7 @@ never deleted — rejects go to the system trash. MIT licensed.
 Canon EOS R5（CR3）、Nikon D2H（NEF）、Fujifilm S5000（RAF）、Olympus
 C5050（ORF）、Panasonic LX7（RW2）以及 HEIC。
 
-## 有哪些有价值的内容寓于其中
+## 为什么不是又一个选片工具
 
 ### 1. 只读文件头 6 MB，用内嵌预览代替解码主图
 
@@ -135,8 +142,144 @@ dHash；`find_duplicates()` 只在 30 秒时间窗内两两比较，汉明距离
 
 ## 安装
 
-好问题，我也不知道咋安装，克劳德扣德帮我装的（）
+一编：好问题，我也不知道咋安装，克劳德扣德帮我装的（）
 反正源代码什么的都在了，各位不论是技术大佬还是有AI Agent的普通人应该都不愁没法安装吧（）
+
+二编：
+
+**环境要求**：Python ≥ 3.10（推荐 3.12）；Windows 10/11 可直接使用，macOS / Linux 可用但 GUI 未实测；除用 `git clone` 外无需预先安装其他软件。
+
+先确认版本：
+
+```bash
+python --version
+```
+
+macOS / Linux 若提示找不到 `python`，改用 `python3 --version`。低于 3.10 请先升级。
+
+### 1. 获取代码
+
+```bash
+git clone https://github.com/yimengqianxiao/cullbench.git
+cd cullbench
+```
+
+没有 git 就下 ZIP：仓库页 → **Code** → **Download ZIP**，解压到不含中文和空格的路径（如 `D:\CullBench`），然后：
+
+```bat
+cd /d D:\CullBench
+```
+
+### 2. 安装依赖（推荐虚拟环境）
+
+Windows（cmd）：
+
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+> PowerShell 激活时报「禁止运行脚本」，先执行 `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`，再重新激活。
+
+国内网络慢，换清华镜像：
+
+```bat
+python -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+macOS / Linux：
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Debian / Ubuntu 若缺系统库：
+
+```bash
+sudo apt install python3-venv libgl1 libegl1
+```
+
+不想用虚拟环境（可选，装到当前用户）：
+
+```bat
+python -m pip install --user -r requirements.txt
+```
+
+### 3. 启动
+
+Windows：
+
+```bat
+python selection_desk.py
+```
+
+或直接双击 `run.bat`。
+
+macOS / Linux：
+
+```bash
+chmod +x run.sh
+./run.sh
+```
+
+启动后点「选择文件夹…」或把照片目录拖进窗口。结果默认输出到 `~/Pictures/SelectionDesk/`，可用环境变量 `PHOTO_OUT_DIR` 改。
+
+### 4. 可选：主题分类与审美分
+
+不装也能正常选片，模型约 2.2 GB。
+
+```bash
+python -m pip install -r requirements-models.txt
+```
+
+设置下载镜像，按你的终端三选一：
+
+cmd：
+
+```bat
+set HF_ENDPOINT=https://hf-mirror.com
+```
+
+PowerShell：
+
+```powershell
+$env:HF_ENDPOINT = "https://hf-mirror.com"
+```
+
+macOS / Linux：
+
+```bash
+export HF_ENDPOINT=https://hf-mirror.com
+```
+
+然后：
+
+```bash
+python setup_models.py
+```
+
+它只检查模型并打印下载命令，不会自动下载；把打印出来的命令在同一个窗口执行。模型默认放 `~/.cache/cullbench`，可用环境变量 `PHOTO_MODELS_DIR` 改。
+
+### 5. 安装自检（可选）
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest tests/ -q
+```
+
+预期输出 `3 passed`。
+
+### 6. 常见问题
+
+- pip 很慢或超时：用上面的清华镜像。
+- 双击 `run.bat` 闪退：在该文件夹打开终端运行 `python selection_desk.py`，把完整报错贴到 Issues。
+- 启动报缺 Qt 插件 / DLL：确认 `requirements.txt` 里的 PySide6 已装好，不要另外混装其他 Qt 版本。
+- 模型下载失败：确认 `HF_ENDPOINT` 已设置，且是在同一个终端窗口里执行的。
+
 
 ## 两种用法
 
