@@ -39,6 +39,7 @@ cullbench = "cull:main"
 [tool.setuptools]
 py-modules = [
     "cull",
+    "i18n",
     "selection_desk",
     "refine_blur",
     "classify_themes",

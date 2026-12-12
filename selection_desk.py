@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""选片台 — 独立桌面应用（PySide6），不依赖浏览器。
+"""CullBench — standalone desktop app (PySide6), no browser required.
 
-- 原生窗口 + 系统文件夹选择对话框
-- 扫描任意品牌相机 RAW / JPEG / HEIF，提取预览并评估锐度、曝光
-- 保留 / 淘汰、重复检测、批量移到回收站（不永久删除）
-- 不再提供重命名功能
+UI is bilingual (English / 简体中文). The language follows the system locale by
+default, can be switched live from the status bar, and can be forced with
+`--lang en` / `--lang zh` or the CULLBENCH_LANG environment variable.
+
+- Native window + system folder picker
+- Scans RAW / JPEG / HEIF from any camera brand, extracts previews, scores
+  sharpness and exposure
+- Keep / reject, duplicate detection, batch move to system trash (never a
+  permanent delete)
+- No rename feature by design
 """
 
 import csv
@@ -21,8 +27,8 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import (QAbstractListModel, QEvent, QItemSelectionModel,
-                            QModelIndex, QPoint, QRectF, QSettings, QSize, Qt,
-                            QThread, QTimer, Signal)
+                            QLocale, QModelIndex, QPoint, QRectF, QSettings,
+                            QSize, Qt, QThread, QTimer, Signal)
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QImage,
                            QKeySequence, QPainter, QPen, QPixmap, QPixmapCache,
                            QShortcut)
@@ -37,11 +43,28 @@ BASE = Path(__file__).resolve().parent
 if getattr(sys, "frozen", False):
     BASE = Path(sys.executable).resolve().parent
 
-APP_NAME = "选片台"
+APP_NAME = "CullBench"
 CACHE_V = "3"
 
 sys.path.insert(0, str(BASE))
 import cull  # noqa: E402
+import i18n  # noqa: E402
+
+
+def ui_font(size, weight=QFont.Normal):
+    """Language-aware UI font. QFont falls back through the family list."""
+    if i18n.LANG == "zh":
+        families = ["Microsoft YaHei UI", "Segoe UI", "PingFang SC",
+                    "Noto Sans CJK SC", "sans-serif"]
+    else:
+        families = ["Segoe UI", "Microsoft YaHei UI", "Helvetica Neue",
+                    "Arial", "sans-serif"]
+    f = QFont()
+    f.setFamilies(families)
+    f.setPointSize(size)
+    f.setWeight(weight)
+    return f
+
 
 OUT_ROOT = cull.default_out_root()
 
@@ -62,11 +85,12 @@ logging.basicConfig(
     encoding="utf-8", format="%(asctime)s %(levelname)s %(message)s")
 
 
-def _excepthook(t, v, tb):
-    text = "".join(traceback.format_exception(t, v, tb))
+def _excepthook(etype, v, tb):
+    text = "".join(traceback.format_exception(etype, v, tb))
     logging.error("unhandled: %s", text)
     try:
-        QMessageBox.critical(None, APP_NAME, f"程序出错：\n{v}\n\n详见日志。")
+        QMessageBox.critical(None, i18n.t("app_name"),
+                             i18n.t("crash", v=v))
     except Exception:
         pass
 
@@ -197,7 +221,7 @@ def ensure_preview(outdir, src_path):
     cache.parent.mkdir(parents=True, exist_ok=True)
     img, _ = cull.load_photo(src)
     if img is None:
-        raise ValueError("无法生成预览")
+        raise ValueError(i18n.t("preview_cannot"))
     img.thumbnail((1600, 1600))
     img.convert("RGB").save(cache, "JPEG", quality=88)
     return cache
@@ -320,7 +344,8 @@ def trash_files(outdir, paths, records):
         except Exception as e:  # noqa: BLE001
             errors.append(f"{Path(p).name}: {e}")
     if not gone:
-        raise RuntimeError("全部删除失败：" + "；".join(errors))
+        raise RuntimeError(i18n.t("delete_all_failed",
+                                  errs="; ".join(errors)))
 
     gone_set = set(gone)
     dec = load_decisions(outdir)
@@ -520,9 +545,10 @@ class CardDelegate(QStyledItemDelegate):
 
         if item.get("header"):
             painter.setPen(QColor("#c9d1d9"))
-            f = QFont("Microsoft YaHei UI", 11, QFont.Bold)
+            f = ui_font(11, QFont.Bold)
             painter.setFont(f)
-            label = f"{item['header']}   ·   {item.get('count', 0)} 张"
+            label = (f"{item['header']}   ·   "
+                     f"{i18n.t('header_count', n=item.get('count', 0))}")
             painter.drawText(rect.adjusted(10, 4, -10, -10),
                              Qt.AlignLeft | Qt.AlignVCenter, label)
             painter.setPen(QPen(QColor("#30363d"), 1))
@@ -570,8 +596,9 @@ class CardDelegate(QStyledItemDelegate):
             painter.drawPixmap(QPoint(round(x), round(y)), scaled)
         else:
             painter.setPen(QColor("#4b5563"))
-            painter.setFont(QFont("Microsoft YaHei UI", 9))
-            painter.drawText(img_rect, Qt.AlignCenter, "缩略图缺失")
+            painter.setFont(ui_font(9))
+            painter.drawText(img_rect, Qt.AlignCenter,
+                             i18n.t("card_thumb_missing"))
 
         if dec == "reject":
             painter.setBrush(QColor(10, 12, 16, 150))
@@ -585,7 +612,7 @@ class CardDelegate(QStyledItemDelegate):
             painter.setBrush(color)
             painter.drawEllipse(QPoint(cx, cy), r, r)
             painter.setPen(QColor("#ffffff"))
-            painter.setFont(QFont("Segoe UI", 9, QFont.Bold))
+            painter.setFont(ui_font(9, QFont.Bold))
             painter.drawText(QRectF(cx - r, cy - r, 2 * r, 2 * r),
                              Qt.AlignCenter, "✓" if dec == "keep" else "✕")
 
@@ -594,12 +621,12 @@ class CardDelegate(QStyledItemDelegate):
         w = rect.width() - 2 * self.PAD - 2
         y = rect.top() + self.PAD + self.IMG_H + 8
 
-        fm = QFontMetrics(QFont("Microsoft YaHei UI", 9))
-        level_text = {"ok": "正常", "warn": "留意", "bad": "可疑"}.get(
-            level, "")
+        fm = QFontMetrics(ui_font(9))
+        level_text = i18n.t("level_" + level) if level in (
+            "ok", "warn", "bad") else ""
         level_color = {"ok": "#3fb950", "warn": "#d29922",
                        "bad": "#f85149"}.get(level, "#8b949e")
-        painter.setFont(QFont("Microsoft YaHei UI", 8))
+        painter.setFont(ui_font(8))
         lw = QFontMetrics(painter.font()).horizontalAdvance(level_text) + 12
         painter.setPen(Qt.NoPen)
         c = QColor(level_color)
@@ -610,7 +637,7 @@ class CardDelegate(QStyledItemDelegate):
         painter.drawText(QRectF(x0 + w - lw, y, lw, 18), Qt.AlignCenter,
                          level_text)
 
-        name_font = QFont("Microsoft YaHei UI", 9, QFont.Bold)
+        name_font = ui_font(9, QFont.Bold)
         painter.setFont(name_font)
         painter.setPen(QColor("#e6e6e6") if dec != "reject"
                        else QColor("#8b949e"))
@@ -620,13 +647,14 @@ class CardDelegate(QStyledItemDelegate):
                                        Qt.ElideMiddle, int(w - lw - 8)))
         y += 22
 
-        small = QFont("Microsoft YaHei UI", 8)
+        small = ui_font(8)
         painter.setFont(small)
         painter.setPen(QColor("#8b949e"))
-        t = rec.get("time", "")[5:16].replace("T", " ")
+        when = rec.get("time", "")[5:16].replace("T", " ")
         sess = rec.get("session") or "—"
+        meta = (f"{when} · {i18n.t('card_session', s=sess)}")
         painter.drawText(QRectF(x0, y, w, 17), Qt.AlignLeft | Qt.AlignVCenter,
-                         f"{t} · 场次 {sess}")
+                         fm.elidedText(meta, Qt.ElideRight, int(w)))
         y += 18
 
         gear = " · ".join([p for p in [
@@ -651,10 +679,11 @@ class CardDelegate(QStyledItemDelegate):
         painter.setFont(small)
         painter.setPen(QColor("#8b949e"))
         painter.drawText(QRectF(x0, y, w, 16),
-                         Qt.AlignLeft | Qt.AlignVCenter, f"锐度 {sharp:.1f}")
+                         Qt.AlignLeft | Qt.AlignVCenter,
+                         i18n.t("card_sharp", v=f"{sharp:.1f}"))
         painter.drawText(QRectF(x0, y, w, 16),
                          Qt.AlignRight | Qt.AlignVCenter,
-                         f"场次 P{pct:.0f}")
+                         i18n.t("card_pct", pct=f"{pct:.0f}"))
         y += 18
         bar = QRectF(x0, y, w, 4)
         painter.setPen(Qt.NoPen)
@@ -669,16 +698,17 @@ class CardDelegate(QStyledItemDelegate):
         # 标记
         badges = []
         if rec.get("dup"):
-            badges.append(("重复", "#8957e5"))
+            badges.append((i18n.t("badge_dup"), "#8957e5"))
         elif rec.get("dup_keep"):
-            badges.append(("重复·最佳", "#8957e5"))
+            badges.append((i18n.t("badge_dup_keep"), "#8957e5"))
         for f in rec.get("flags", [])[:3]:
-            badges.append((f, "#f85149" if f in BAD_FLAGS else "#d29922"))
+            badges.append((i18n.flag_name(f),
+                           "#f85149" if f in BAD_FLAGS else "#d29922"))
         if rec.get("theme"):
-            badges.append((rec["theme"], "#1f6feb"))
+            badges.append((i18n.theme_name(rec["theme"]), "#1f6feb"))
         bx = x0
         bw_avail = w
-        painter.setFont(QFont("Microsoft YaHei UI", 8))
+        painter.setFont(ui_font(8))
         for text, color in badges:
             tw = QFontMetrics(painter.font()).horizontalAdvance(text) + 14
             if bx + tw > x0 + bw_avail:
@@ -733,7 +763,7 @@ class PreviewDialog(QDialog):
         self._worker = None
         self._token = 0
 
-        self.setWindowTitle(APP_NAME + " — 预览")
+        self.setWindowTitle(i18n.t("window_preview"))
         self.resize(1280, 900)
         self.setStyleSheet("QDialog{background:#0d0f12;}")
 
@@ -752,13 +782,13 @@ class PreviewDialog(QDialog):
         lay.addWidget(self.info)
 
         row = QHBoxLayout()
-        self.btn_prev = QPushButton("← 上一张")
-        self.btn_next = QPushButton("下一张 →")
-        self.btn_keep = QPushButton("保留 (K)")
-        self.btn_reject = QPushButton("淘汰 (R)")
-        self.btn_open = QPushButton("打开原图")
-        self.btn_reveal = QPushButton("定位")
-        self.btn_close = QPushButton("关闭 (Esc)")
+        self.btn_prev = QPushButton(i18n.t("prev"))
+        self.btn_next = QPushButton(i18n.t("next"))
+        self.btn_keep = QPushButton(i18n.t("btn_keep"))
+        self.btn_reject = QPushButton(i18n.t("btn_reject"))
+        self.btn_open = QPushButton(i18n.t("btn_open"))
+        self.btn_reveal = QPushButton(i18n.t("btn_reveal"))
+        self.btn_close = QPushButton(i18n.t("close_btn"))
         for b in (self.btn_prev, self.btn_next, self.btn_keep,
                   self.btn_reject, self.btn_open, self.btn_reveal):
             row.addWidget(b)
@@ -789,7 +819,7 @@ class PreviewDialog(QDialog):
         token = self._token
         self.title.setText(f"{self.index + 1}/{len(self.paths)} · {rec['name']}")
         self.image.set_source(None)
-        self.image.setText("正在生成预览…")
+        self.image.setText(i18n.t("preview_loading"))
         self.info.setText(self._info_text(rec))
         self._update_buttons(rec)
 
@@ -800,7 +830,9 @@ class PreviewDialog(QDialog):
             if token != self._token:
                 return
             if err or not path:
-                self.image.setText("预览生成失败：" + (err or "未知错误"))
+                self.image.setText(i18n.t(
+                    "preview_failed",
+                    err=err or i18n.t("preview_unknown_error")))
                 return
             pm = QPixmap(path)
             self._pm = pm
@@ -810,7 +842,8 @@ class PreviewDialog(QDialog):
         worker.start()
 
     def _info_text(self, rec):
-        parts = [rec.get("time") or "—", f"场次 {rec.get('session') or '—'}"]
+        parts = [rec.get("time") or "—",
+                 i18n.t("info_session", s=rec.get("session") or "—")]
         gear = " · ".join([p for p in [
             f"{rec['focal']:g}mm" if rec.get("focal") else "",
             f"f/{rec['fnum']:g}" if rec.get("fnum") else "",
@@ -821,18 +854,26 @@ class PreviewDialog(QDialog):
             parts.append(gear)
         if rec.get("lens"):
             parts.append(rec["lens"])
-        parts.append(f"锐度 {rec.get('sharp', 0):.1f} · 场次 P{rec.get('pct', 0):.0f}")
-        parts.append(f"高光 {rec.get('hi', 0):.1f}% · 暗部 {rec.get('lo', 0):.1f}%")
+        parts.append(i18n.t("info_sharp", v=f"{rec.get('sharp', 0):.1f}",
+                            pct=f"{rec.get('pct', 0):.0f}"))
+        parts.append(i18n.t("info_highlow", hi=f"{rec.get('hi', 0):.1f}",
+                            lo=f"{rec.get('lo', 0):.1f}"))
         if rec.get("aniso"):
-            parts.append(f"方向性 {rec['aniso']:.2f} · 对比度 {rec.get('contrast', 0):.0f}")
+            parts.append(i18n.t("info_aniso", a=f"{rec['aniso']:.2f}",
+                                c=f"{rec.get('contrast', 0):.0f}"))
         if rec.get("flags"):
-            parts.append("标记：" + "、".join(rec["flags"]))
+            sep = "、" if i18n.LANG == "zh" else " · "
+            parts.append(i18n.t(
+                "info_flags",
+                flags=sep.join(i18n.flag_name(f) for f in rec["flags"])))
         return "    ".join(parts) + "\n" + rec.get("path", "")
 
     def _update_buttons(self, rec):
         dec = (rec.get("decision") or "")
-        self.btn_keep.setText("已保留 ✓" if dec == "keep" else "保留 (K)")
-        self.btn_reject.setText("已淘汰 ✕" if dec == "reject" else "淘汰 (R)")
+        self.btn_keep.setText(i18n.t("kept_on") if dec == "keep"
+                              else i18n.t("btn_keep"))
+        self.btn_reject.setText(i18n.t("rejected_on") if dec == "reject"
+                                else i18n.t("btn_reject"))
         self.btn_keep.setObjectName("primaryOn" if dec == "keep" else "primary")
         self.btn_reject.setObjectName("dangerOn" if dec == "reject" else "")
         for b in (self.btn_keep, self.btn_reject):
@@ -882,24 +923,39 @@ class PreviewDialog(QDialog):
 # ------------------------------------------------------------ 主窗口
 
 FILTERS = [
-    ("all", "全部"), ("quality", "质量问题"), ("exposure", "曝光问题"),
-    ("warn", "留意"), ("ok", "正常"), ("keep", "已保留"),
-    ("reject", "已淘汰"), ("dup", "重复组"), ("manual", "手动淘汰"),
+    ("all", "filter_all"), ("quality", "filter_quality"),
+    ("exposure", "filter_exposure"), ("warn", "filter_warn"),
+    ("ok", "filter_ok"), ("keep", "filter_keep"),
+    ("reject", "filter_reject"), ("dup", "filter_dup"),
+    ("manual", "filter_manual"),
 ]
+
+SORTS = [
+    ("time", "sort_time"), ("sharp", "sort_sharp"), ("pct", "sort_pct"),
+    ("aesthetic", "sort_aes"), ("aesthetic_desc", "sort_aes_desc"),
+    ("name", "sort_name"),
+]
+
+GROUPS = [
+    ("", "group_none"), ("date", "group_date"), ("session", "group_session"),
+]
+
+DUP_PRESETS = [("6", "dup_strict"), ("8", "dup_standard"),
+               ("11", "dup_loose")]
 
 QUALITY_FLAGS = {"场次最软", "偏软", "疑似动态模糊", "疑似虚焦"}
 EXPOSURE_FLAGS = {"高光溢出", "暗部死黑", "整体偏暗", "整体偏亮"}
 
 FORMAT_PRESETS = [
-    ("全部支持格式", None),
-    ("仅 RAW", "raw"),
-    ("RAW + JPEG", "raw+jpg"),
-    ("仅 JPEG", "jpg"),
-    ("HEIF / HEIC", "heif"),
+    (None, "fmt_all"),
+    ("raw", "fmt_raw"),
+    ("raw+jpg", "fmt_raw_jpg"),
+    ("jpg", "fmt_jpg"),
+    ("heif", "fmt_heif"),
 ]
 
 QSS = """
-* { font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif; font-size: 13px; }
+* { font-family: __FAMILY__, sans-serif; font-size: 13px; }
 QMainWindow, QWidget { background: #0d0f12; color: #e6e6e6; }
 QLineEdit, QComboBox, QSpinBox {
   background: #161a1f; border: 1px solid #2a2f37; border-radius: 6px;
@@ -944,10 +1000,22 @@ QCheckBox { spacing: 6px; }
 """
 
 
+def build_qss():
+    if i18n.LANG == "zh":
+        family = '"Microsoft YaHei UI", "Segoe UI"'
+    else:
+        family = '"Segoe UI", "Microsoft YaHei UI"'
+    return QSS.replace("__FAMILY__", family)
+
+
+def supported_ext_text():
+    return " ".join(sorted(e.lstrip(".").upper() for e in cull.ALL_EXTS))
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(i18n.t("app_name"))
         self.resize(1500, 960)
         self.setMinimumSize(1050, 700)
         self.setAcceptDrops(True)
@@ -1012,38 +1080,39 @@ class MainWindow(QMainWindow):
         scan_row = QHBoxLayout()
         scan_row.setSpacing(8)
         self.path_edit = QLineEdit()
-        self.path_edit.setPlaceholderText(
-            "照片文件夹 —— 点「选择文件夹…」或把文件夹拖进窗口")
+        self.path_edit.setPlaceholderText(i18n.t("path_placeholder"))
         self.path_edit.setMinimumWidth(420)
-        self.btn_browse = QPushButton("选择文件夹…")
-        self.btn_browse.setToolTip("用系统对话框选择照片所在文件夹")
+        self.btn_browse = QPushButton(i18n.t("browse"))
+        self.btn_browse.setToolTip(i18n.t("browse_tip"))
         self.format_combo = QComboBox()
-        for label, _ in FORMAT_PRESETS:
-            self.format_combo.addItem(label)
+        for value, label_key in FORMAT_PRESETS:
+            self.format_combo.addItem(i18n.t(label_key), value)
         self.format_combo.setToolTip(
-            "支持：" + " ".join(sorted(e.lstrip(".").upper()
-                                     for e in cull.ALL_EXTS)))
-        self.chk_recursive = QCheckBox("包含子目录")
+            i18n.t("format_tip", exts=supported_ext_text()))
+        self.chk_recursive = QCheckBox(i18n.t("recursive"))
         self.chk_recursive.setChecked(True)
         self.spin_limit = QSpinBox()
         self.spin_limit.setRange(0, 999999)
-        self.spin_limit.setSpecialValueText("全部")
+        self.spin_limit.setSpecialValueText(i18n.t("limit_all"))
         self.spin_limit.setValue(0)
-        self.spin_limit.setToolTip("只处理前 N 张，0 表示全部（抽样试跑用）")
+        self.spin_limit.setToolTip(i18n.t("limit_tip"))
         self.spin_limit.setFixedWidth(84)
-        self.btn_scan = QPushButton("开始扫描")
+        self.btn_scan = QPushButton(i18n.t("scan"))
         self.btn_scan.setObjectName("primary")
-        self.btn_cancel = QPushButton("取消")
+        self.btn_cancel = QPushButton(i18n.t("cancel"))
         self.btn_cancel.setEnabled(False)
 
-        scan_row.addWidget(QLabel("文件夹"))
+        self.lbl_folder = QLabel(i18n.t("lbl_folder"))
+        self.lbl_format = QLabel(i18n.t("lbl_format"))
+        self.lbl_sample = QLabel(i18n.t("lbl_sample"))
+        scan_row.addWidget(self.lbl_folder)
         scan_row.addWidget(self.path_edit, 1)
         scan_row.addWidget(self.btn_browse)
         scan_row.addSpacing(6)
-        scan_row.addWidget(QLabel("格式"))
+        scan_row.addWidget(self.lbl_format)
         scan_row.addWidget(self.format_combo)
         scan_row.addWidget(self.chk_recursive)
-        scan_row.addWidget(QLabel("抽样"))
+        scan_row.addWidget(self.lbl_sample)
         scan_row.addWidget(self.spin_limit)
         scan_row.addWidget(self.btn_scan)
         scan_row.addWidget(self.btn_cancel)
@@ -1053,7 +1122,7 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.progress.setFormat("准备中…")
+        self.progress.setFormat(i18n.t("progress_prep"))
         self.progress.hide()
         root.addWidget(self.progress)
 
@@ -1061,7 +1130,7 @@ class MainWindow(QMainWindow):
         tool_row = QHBoxLayout()
         tool_row.setSpacing(6)
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("搜索文件名 / 镜头 / 文件夹")
+        self.search_edit.setPlaceholderText(i18n.t("search_placeholder"))
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.setFixedWidth(230)
         tool_row.addWidget(self.search_edit)
@@ -1069,8 +1138,8 @@ class MainWindow(QMainWindow):
         self.filter_group = QButtonGroup(self)
         self.filter_group.setExclusive(True)
         self.filter_buttons = {}
-        for key, label in FILTERS:
-            b = QPushButton(label)
+        for key, label_key in FILTERS:
+            b = QPushButton(i18n.t(label_key))
             b.setObjectName("chip")
             b.setCheckable(True)
             b.setProperty("filterKey", key)
@@ -1084,22 +1153,18 @@ class MainWindow(QMainWindow):
         tool_row.addStretch(1)
 
         self.sort_combo = QComboBox()
-        for key, label in [("time", "按拍摄时间"), ("sharp", "按锐度"),
-                           ("pct", "按组内百分位"), ("aesthetic", "按审美分（低→高）"),
-                           ("aesthetic_desc", "按审美分（高→低）"),
-                           ("name", "按文件名")]:
-            self.sort_combo.addItem(label, key)
-        self.sort_combo.setToolTip("排序方式")
+        for key, label_key in SORTS:
+            self.sort_combo.addItem(i18n.t(label_key), key)
+        self.sort_combo.setToolTip(i18n.t("sort_tip"))
         tool_row.addWidget(self.sort_combo)
 
         self.group_combo = QComboBox()
-        self.group_combo.addItem("不分组", "")
-        self.group_combo.addItem("按日期分组", "date")
-        self.group_combo.addItem("按场次分组", "session")
+        for key, label_key in GROUPS:
+            self.group_combo.addItem(i18n.t(label_key), key)
         tool_row.addWidget(self.group_combo)
 
         self.theme_combo = QComboBox()
-        self.theme_combo.addItem("全部主题", "")
+        self.theme_combo.addItem(i18n.t("theme_all"), "")
         self.theme_combo.setVisible(False)
         tool_row.addWidget(self.theme_combo)
 
@@ -1114,18 +1179,18 @@ class MainWindow(QMainWindow):
         tool_row2.setSpacing(6)
 
         self.dup_combo = QComboBox()
-        for val, label in [("6", "严格"), ("8", "标准"), ("11", "宽松")]:
-            self.dup_combo.addItem(label, val)
+        for val, label_key in DUP_PRESETS:
+            self.dup_combo.addItem(i18n.t(label_key), val)
         self.dup_combo.setCurrentIndex(1)
-        self.btn_dedup = QPushButton("查找重复")
-        self.btn_dedup.setToolTip("30 秒内相似照片分组，每组最清晰的保留，其余标记淘汰")
-        self.btn_select_all = QPushButton("全选当前筛选")
-        self.btn_delete = QPushButton("移到回收站")
+        self.btn_dedup = QPushButton(i18n.t("dup_btn"))
+        self.btn_dedup.setToolTip(i18n.t("dup_tip"))
+        self.btn_select_all = QPushButton(i18n.t("select_all"))
+        self.btn_delete = QPushButton(i18n.t("delete"))
         self.btn_delete.setObjectName("danger")
-        self.btn_refresh = QPushButton("刷新结果")
+        self.btn_refresh = QPushButton(i18n.t("refresh"))
         self.output_combo = QComboBox()
         self.output_combo.setMinimumWidth(260)
-        self.btn_open_output = QPushButton("报告目录")
+        self.btn_open_output = QPushButton(i18n.t("report_dir"))
 
         tool_row2.addWidget(self.dup_combo)
         tool_row2.addWidget(self.btn_dedup)
@@ -1133,7 +1198,8 @@ class MainWindow(QMainWindow):
         tool_row2.addWidget(self.btn_delete)
         tool_row2.addWidget(self.btn_refresh)
         tool_row2.addStretch(1)
-        tool_row2.addWidget(QLabel("结果集"))
+        self.lbl_results = QLabel(i18n.t("results"))
+        tool_row2.addWidget(self.lbl_results)
         tool_row2.addWidget(self.output_combo)
         tool_row2.addWidget(self.btn_open_output)
         root.addLayout(tool_row2)
@@ -1155,9 +1221,7 @@ class MainWindow(QMainWindow):
         self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         root.addWidget(self.view, 1)
 
-        self.empty = QLabel(
-            "还没有结果。选择文件夹后点「开始扫描」，"
-            "或从右上角「结果集」里选一次历史扫描。")
+        self.empty = QLabel(i18n.t("empty_text"))
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setStyleSheet("color:#6e7681;font-size:14px;padding:60px;")
         root.addWidget(self.empty, 1)
@@ -1169,18 +1233,28 @@ class MainWindow(QMainWindow):
         self.hint = QLabel()
         self.hint.setObjectName("hint")
         bottom.addWidget(self.hint, 1)
-        self.btn_preview = QPushButton("放大预览 (Enter)")
-        self.btn_keep = QPushButton("保留 (K)")
-        self.btn_reject = QPushButton("淘汰 (R)")
-        self.btn_open = QPushButton("打开原图")
-        self.btn_reveal = QPushButton("定位")
+        self.btn_preview = QPushButton(i18n.t("btn_preview"))
+        self.btn_keep = QPushButton(i18n.t("btn_keep"))
+        self.btn_reject = QPushButton(i18n.t("btn_reject"))
+        self.btn_open = QPushButton(i18n.t("btn_open"))
+        self.btn_reveal = QPushButton(i18n.t("btn_reveal"))
         for b in (self.btn_preview, self.btn_keep, self.btn_reject,
                   self.btn_open, self.btn_reveal):
             bottom.addWidget(b)
         root.addLayout(bottom)
 
-        self.setStyleSheet(QSS)
-        self.statusBar().showMessage("就绪")
+        # ---- 状态栏：语言切换
+        self.lang_label = QLabel(i18n.t("language"))
+        self.lang_combo = QComboBox()
+        self.lang_combo.addItem("English", "en")
+        self.lang_combo.addItem("中文", "zh")
+        self.lang_combo.setCurrentIndex(0 if i18n.LANG == "en" else 1)
+        self.lang_combo.setToolTip("English / 简体中文")
+        self.statusBar().addPermanentWidget(self.lang_label)
+        self.statusBar().addPermanentWidget(self.lang_combo)
+
+        self.setStyleSheet(build_qss())
+        self.statusBar().showMessage(i18n.t("status_ready"))
 
         # ---- 信号
         self.btn_browse.clicked.connect(self.choose_folder)
@@ -1202,6 +1276,7 @@ class MainWindow(QMainWindow):
         self.btn_reject.clicked.connect(lambda: self.decide_selected("reject"))
         self.btn_open.clicked.connect(self.open_selected)
         self.btn_reveal.clicked.connect(self.reveal_selected)
+        self.lang_combo.currentIndexChanged.connect(self.on_language)
         self.view.selectionModel().selectionChanged.connect(self.on_selection)
         self.view.doubleClicked.connect(self.open_preview)
         self.view.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -1211,6 +1286,85 @@ class MainWindow(QMainWindow):
     def _bind_keys(self):
         QShortcut(QKeySequence("Ctrl+O"), self, activated=self.choose_folder)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh_results)
+
+    # ---------------------------------------------------------- 语言
+    def on_language(self, idx):
+        lang = self.lang_combo.itemData(idx) or "en"
+        if lang == i18n.LANG:
+            return
+        i18n.set_language(lang)
+        self.settings.setValue("language", lang)
+        if self.preview_dialog is not None:
+            self.preview_dialog.close()
+            self.preview_dialog = None
+        QApplication.instance().setFont(ui_font(9))
+        self._retranslate()
+
+    def _reload_combo(self, combo, presets, keep_index=False):
+        old_data = combo.currentData()
+        old_index = combo.currentIndex()
+        combo.blockSignals(True)
+        combo.clear()
+        for value, label_key in presets:
+            combo.addItem(i18n.t(label_key), value)
+        if keep_index:
+            combo.setCurrentIndex(old_index)
+        else:
+            for i in range(combo.count()):
+                if combo.itemData(i) == old_data:
+                    combo.setCurrentIndex(i)
+                    break
+        combo.blockSignals(False)
+
+    def _retranslate(self):
+        """Apply the current language to every widget without restarting."""
+        self.setWindowTitle(i18n.t("app_name"))
+        self.lang_label.setText(i18n.t("language"))
+        self.path_edit.setPlaceholderText(i18n.t("path_placeholder"))
+        self.btn_browse.setText(i18n.t("browse"))
+        self.btn_browse.setToolTip(i18n.t("browse_tip"))
+        self.lbl_folder.setText(i18n.t("lbl_folder"))
+        self.lbl_format.setText(i18n.t("lbl_format"))
+        self.lbl_sample.setText(i18n.t("lbl_sample"))
+        self.format_combo.setToolTip(
+            i18n.t("format_tip", exts=supported_ext_text()))
+        self._reload_combo(self.format_combo, FORMAT_PRESETS, keep_index=True)
+        self.chk_recursive.setText(i18n.t("recursive"))
+        self.spin_limit.setSpecialValueText(i18n.t("limit_all"))
+        self.spin_limit.setToolTip(i18n.t("limit_tip"))
+        self.btn_scan.setText(i18n.t("scan"))
+        self.btn_cancel.setText(i18n.t("cancel"))
+        self.search_edit.setPlaceholderText(i18n.t("search_placeholder"))
+        for key, label_key in FILTERS:
+            self.filter_buttons[key].setText(i18n.t(label_key))
+        self.sort_combo.setToolTip(i18n.t("sort_tip"))
+        self._reload_combo(self.sort_combo, SORTS)
+        self._reload_combo(self.group_combo, GROUPS)
+        self._reload_combo(self.dup_combo, DUP_PRESETS)
+        self.btn_dedup.setText(i18n.t("dup_btn"))
+        self.btn_dedup.setToolTip(i18n.t("dup_tip"))
+        self.btn_select_all.setText(i18n.t("select_all"))
+        self.btn_delete.setText(i18n.t("delete"))
+        self.btn_refresh.setText(i18n.t("refresh"))
+        self.lbl_results.setText(i18n.t("results"))
+        self.btn_open_output.setText(i18n.t("report_dir"))
+        self.empty.setText(i18n.t("empty_text"))
+        self.btn_preview.setText(i18n.t("btn_preview"))
+        self.btn_keep.setText(i18n.t("btn_keep"))
+        self.btn_reject.setText(i18n.t("btn_reject"))
+        self.btn_open.setText(i18n.t("btn_open"))
+        self.btn_reveal.setText(i18n.t("btn_reveal"))
+        self.setStyleSheet(build_qss())
+        self.statusBar().showMessage(i18n.t("status_ready"))
+        self._update_theme_combo()
+        for i in range(self.theme_combo.count()):
+            if self.theme_combo.itemData(i) == self.theme_filter:
+                self.theme_combo.blockSignals(True)
+                self.theme_combo.setCurrentIndex(i)
+                self.theme_combo.blockSignals(False)
+                break
+        self._update_stats()
+        self.rebuild()
 
     def eventFilter(self, obj, ev):
         # QListView 自带首字母跳转，会吃掉 K/R；在列表上直接拦截。
@@ -1302,13 +1456,13 @@ class MainWindow(QMainWindow):
         if not Path(start).is_dir():
             start = str(Path.home() / "Pictures")
         folder = QFileDialog.getExistingDirectory(
-            self, "选择照片文件夹", start,
+            self, i18n.t("choose_folder_title"), start,
             QFileDialog.ShowDirsOnly | QFileDialog.DontResolveSymlinks)
         if folder:
             self.path_edit.setText(str(Path(folder)))
 
     def _current_exts(self):
-        key = FORMAT_PRESETS[self.format_combo.currentIndex()][1]
+        key = FORMAT_PRESETS[self.format_combo.currentIndex()][0]
         if key is None:
             return None
         if key == "raw":
@@ -1324,7 +1478,8 @@ class MainWindow(QMainWindow):
     def start_scan(self):
         folder = self.path_edit.text().strip().strip('"')
         if not folder or not Path(folder).is_dir():
-            QMessageBox.warning(self, APP_NAME, "请先选择一个存在的照片文件夹。")
+            QMessageBox.warning(self, i18n.t("app_name"),
+                                i18n.t("scan_no_folder"))
             return
         if self.worker and self.worker.isRunning():
             return
@@ -1341,8 +1496,9 @@ class MainWindow(QMainWindow):
         self.progress.show()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.progress.setFormat("正在统计文件…")
-        self.statusBar().showMessage(f"扫描 {folder} …")
+        self.progress.setFormat(i18n.t("progress_counting"))
+        self.statusBar().showMessage(
+            i18n.t("status_scanning", folder=folder))
 
         self.worker = ScanWorker(
             folder, self._current_exts(), self.chk_recursive.isChecked(),
@@ -1356,7 +1512,7 @@ class MainWindow(QMainWindow):
         if self.worker and self.worker.isRunning():
             self.worker.cancelled = True
             self.btn_cancel.setEnabled(False)
-            self.statusBar().showMessage("正在停止…")
+            self.statusBar().showMessage(i18n.t("status_stopping"))
 
     def on_scan_progress(self, i, total, name, detail):
         self.scan_total = total
@@ -1364,12 +1520,14 @@ class MainWindow(QMainWindow):
         self.progress.setValue(pct)
         elapsed = time.time() - self.scan_started
         eta = (elapsed / i) * (total - i) if i else 0
-        self.progress.setFormat(f"{i}/{total}  已用 {fmt_dur(elapsed)}"
-                                f"  剩余 {fmt_dur(eta)}")
+        self.progress.setFormat(i18n.t(
+            "progress_fmt", i=i, total=total,
+            elapsed=fmt_dur(elapsed), eta=fmt_dur(eta)))
         if isinstance(detail, dict):
-            msg = f"{name}  锐度 {detail['sharp']:.0f}"
+            msg = f"{name}  " + i18n.t("card_sharp",
+                                       v=f"{detail['sharp']:.0f}")
         else:
-            msg = f"{name}  {detail}"
+            msg = f"{name}  {i18n.scan_message(detail)}"
         self.statusBar().showMessage(msg)
 
     def on_scan_done(self, res):
@@ -1377,21 +1535,23 @@ class MainWindow(QMainWindow):
         self.btn_cancel.setEnabled(False)
         self.btn_browse.setEnabled(True)
         self.progress.setValue(100)
-        self.progress.setFormat("完成")
+        self.progress.setFormat(i18n.t("progress_done"))
 
         if res.get("error"):
             self.progress.hide()
-            QMessageBox.warning(self, APP_NAME, res["error"])
+            QMessageBox.warning(self, i18n.t("app_name"),
+                                i18n.scan_message(res["error"]))
             return
         if res.get("cancelled") and not res.get("records"):
             self.progress.hide()
-            self.statusBar().showMessage("扫描已取消")
+            self.statusBar().showMessage(i18n.t("status_cancelled"))
             return
 
         n = len(res["records"])
         skipped = len(res.get("skipped", []))
         self.statusBar().showMessage(
-            f"扫描完成：{n} 张" + (f"，跳过 {skipped} 张" if skipped else ""))
+            i18n.t("status_scan_done", n=n)
+            + (i18n.t("status_scan_skipped", n=skipped) if skipped else ""))
         QTimer.singleShot(1800, self.progress.hide)
         self.load_output(res["out_dir"])
         self._refresh_output_combo(select=Path(res["out_dir"]).name)
@@ -1401,8 +1561,9 @@ class MainWindow(QMainWindow):
         self.btn_cancel.setEnabled(False)
         self.btn_browse.setEnabled(True)
         self.progress.hide()
-        QMessageBox.critical(self, APP_NAME, "扫描失败：" + msg)
-        self.statusBar().showMessage("扫描失败")
+        QMessageBox.critical(self, i18n.t("app_name"),
+                             i18n.t("scan_failed_msg", msg=msg))
+        self.statusBar().showMessage(i18n.t("status_scan_failed"))
 
     # ---------------------------------------------------------- 加载结果
 
@@ -1445,7 +1606,7 @@ class MainWindow(QMainWindow):
     def refresh_results(self):
         if self.outdir:
             self.load_output(self.outdir)
-            self.statusBar().showMessage("已刷新")
+            self.statusBar().showMessage(i18n.t("status_refreshed"))
         else:
             out = latest_output()
             if out:
@@ -1457,7 +1618,8 @@ class MainWindow(QMainWindow):
         for it in list_outputs():
             d = datetime.fromtimestamp(it["mtime"])
             self.output_combo.addItem(
-                f"{it['output']} · {it['records']} 张 · {d:%H:%M}", it["output"])
+                f"{it['output']} · {i18n.t('header_count', n=it['records'])}"
+                f" · {d:%H:%M}", it["output"])
         want = select or (self.outdir.name if self.outdir else "")
         for i in range(self.output_combo.count()):
             if self.output_combo.itemData(i) == want:
@@ -1474,11 +1636,11 @@ class MainWindow(QMainWindow):
         themes = sorted({r.get("theme", "") for r in self.records if r.get("theme")})
         self.theme_combo.blockSignals(True)
         self.theme_combo.clear()
-        self.theme_combo.addItem("全部主题", "")
+        self.theme_combo.addItem(i18n.t("theme_all"), "")
         if any(not r.get("theme") for r in self.records) and self.themes:
-            self.theme_combo.addItem("未分类", "__none__")
-        for t in themes:
-            self.theme_combo.addItem(t, t)
+            self.theme_combo.addItem(i18n.t("theme_none"), "__none__")
+        for name in themes:
+            self.theme_combo.addItem(i18n.theme_name(name), name)
         self.theme_combo.setEnabled(bool(themes))
         self.theme_combo.setVisible(bool(themes))
         self.theme_combo.blockSignals(False)
@@ -1540,11 +1702,11 @@ class MainWindow(QMainWindow):
 
         if self.group:
             if self.group == "date":
-                gkey = lambda r: (r.get("time") or "")[:10] or "未知日期"
+                gkey = lambda r: (r.get("time") or "")[:10] or i18n.t("unknown_date")
             elif self.group == "session":
-                gkey = lambda r: r.get("session") or "未知场次"
+                gkey = lambda r: r.get("session") or i18n.t("unknown_session")
             else:
-                gkey = lambda r: r.get("theme") or "未分类"
+                gkey = lambda r: r.get("theme") or i18n.t("theme_none")
             out.sort(key=lambda r: (gkey(r), key(r)))
         return out
 
@@ -1554,11 +1716,15 @@ class MainWindow(QMainWindow):
         items = []
         if self.group and vis:
             if self.group == "date":
-                gkey = lambda r: (r.get("time") or "")[:10] or "未知日期"
+                gkey = lambda r: (r.get("time") or "")[:10] or i18n.t("unknown_date")
             elif self.group == "session":
-                gkey = lambda r: r.get("session") or "未知场次"
+                gkey = lambda r: (i18n.t("info_session", s=r["session"])
+                                  if r.get("session")
+                                  else i18n.t("unknown_session"))
             else:
-                gkey = lambda r: r.get("theme") or "未分类"
+                gkey = lambda r: (i18n.theme_name(r.get("theme"))
+                                  if r.get("theme")
+                                  else i18n.t("theme_none"))
             last = None
             for r in vis:
                 g = gkey(r)
@@ -1580,9 +1746,9 @@ class MainWindow(QMainWindow):
             self.view.show()
         hint = ""
         if self.records:
-            hint = f"当前显示 {len(vis)} 张 · 点缩略图或按 Enter 放大预览"
+            hint = i18n.t("hint_show", n=len(vis))
             if self.group:
-                hint = f"当前显示 {len(vis)} 张 · 已分组"
+                hint = i18n.t("hint_grouped", n=len(vis))
         self.hint.setText(hint)
         self._update_actions()
 
@@ -1630,22 +1796,17 @@ class MainWindow(QMainWindow):
             "keep": c["keep"], "reject": c["reject"], "dup": c["dup"],
             "manual": c["manualReject"],
         }
+        label_keys = dict(FILTERS)
         for key, b in self.filter_buttons.items():
-            label = dict(FILTERS)[key]
-            b.setText(f"{label} {counts.get(key, 0)}")
+            b.setText(f"{i18n.t(label_keys[key])} {counts.get(key, 0)}")
 
         out = self.outdir.name if self.outdir else ""
-        self.stats.setText(
-            f"共 <b>{c['total']}</b> 张　·　"
-            f"质量问题 <b>{c['quality']}</b>　·　"
-            f"曝光问题 <b>{c['exposure']}</b>　·　"
-            f"<span style='color:#f85149'>可疑 <b>{c['bad']}</b></span>　·　"
-            f"<span style='color:#d29922'>留意 <b>{c['warn']}</b></span>　·　"
-            f"<span style='color:#3fb950'>正常 <b>{c['ok']}</b></span>　·　"
-            f"重复 <b>{c['dup']}</b> 张 / <b>{c['dupKeep']}</b> 组　·　"
-            f"已保留 <b>{c['keep']}</b>　·　已淘汰 <b>{c['reject']}</b>"
-            f"（重复 {c['dupReject']} · 手动 {c['manualReject']}）"
-            f"　　<span style='color:#6e7681'>{out}</span>")
+        self.stats.setText(i18n.t(
+            "stats_html", total=c["total"], quality=c["quality"],
+            exposure=c["exposure"], bad=c["bad"], warn=c["warn"], ok=c["ok"],
+            dup=c["dup"], dup_keep=c["dupKeep"], keep=c["keep"],
+            reject=c["reject"], dup_reject=c["dupReject"],
+            manual_reject=c["manualReject"], out=out))
 
     # ---------------------------------------------------------- 选择与决策
 
@@ -1675,11 +1836,12 @@ class MainWindow(QMainWindow):
                   self.btn_open, self.btn_reveal, self.btn_delete):
             b.setEnabled(has)
         if multi:
-            self.btn_preview.setText(f"预览（已选 {len(recs)}）")
+            self.btn_preview.setText(
+                i18n.t("btn_preview_n", n=len(recs)))
             self.btn_open.setEnabled(True)
             self.btn_reveal.setEnabled(True)
         else:
-            self.btn_preview.setText("放大预览 (Enter)")
+            self.btn_preview.setText(i18n.t("btn_preview"))
 
     def apply_decision(self, path, decision, toggle=True):
         rec = self.by_path.get(path)
@@ -1724,10 +1886,10 @@ class MainWindow(QMainWindow):
             return
         for r in recs:
             self.apply_decision(r["path"], decision, toggle=False)
-        self.statusBar().showMessage(
-            f"已标记 {len(recs)} 张为" +
-            ("保留" if decision == "keep" else
-             ("淘汰" if decision == "reject" else "未标记")))
+        state = ("state_keep" if decision == "keep" else
+                 ("state_reject" if decision == "reject" else "state_clear"))
+        self.statusBar().showMessage(i18n.t(
+            "status_marked", n=len(recs), state=i18n.t(state)))
 
     def select_all_visible(self):
         sel = self.view.selectionModel()
@@ -1824,15 +1986,16 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QMenu
         m = QMenu(self)
         if len(recs) == 1:
-            m.addAction("放大预览", self.open_preview)
-            m.addAction("打开原图", self.open_selected)
-            m.addAction("在资源管理器中定位", self.reveal_selected)
+            m.addAction(i18n.t("ctx_preview"), self.open_preview)
+            m.addAction(i18n.t("ctx_open"), self.open_selected)
+            m.addAction(i18n.t("ctx_reveal"), self.reveal_selected)
             m.addSeparator()
-        m.addAction("保留", lambda: self.decide_selected("keep"))
-        m.addAction("淘汰", lambda: self.decide_selected("reject"))
-        m.addAction("清除标记", lambda: self.decide_selected(""))
+        m.addAction(i18n.t("ctx_keep"), lambda: self.decide_selected("keep"))
+        m.addAction(i18n.t("ctx_reject"),
+                    lambda: self.decide_selected("reject"))
+        m.addAction(i18n.t("ctx_clear"), lambda: self.decide_selected(""))
         m.addSeparator()
-        m.addAction(f"移到回收站（{len(recs)} 张）", self.delete_selected)
+        m.addAction(i18n.t("ctx_trash", n=len(recs)), self.delete_selected)
         m.exec(self.view.viewport().mapToGlobal(pos))
 
     # ---------------------------------------------------------- 删除 / 去重
@@ -1848,9 +2011,8 @@ class MainWindow(QMainWindow):
             self.preview_dialog = None
         n = len(recs)
         ans = QMessageBox.question(
-            self, APP_NAME,
-            f"把选中的 {n} 张照片移到回收站？\n\n"
-            "不会永久删除，之后仍可从回收站还原。",
+            self, i18n.t("app_name"),
+            i18n.t("delete_confirm", n=n),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if ans != QMessageBox.Yes:
             return
@@ -1858,29 +2020,28 @@ class MainWindow(QMainWindow):
             gone, errors = trash_files(
                 self.outdir, [r["path"] for r in recs], self.records)
         except Exception as e:  # noqa: BLE001
-            QMessageBox.critical(self, APP_NAME, str(e))
+            QMessageBox.critical(self, i18n.t("app_name"), str(e))
             return
         self.load_output(self.outdir)
-        msg = f"已移到回收站 {len(gone)} 张"
+        msg = i18n.t("delete_done", n=len(gone))
         if errors:
-            msg += f"，{len(errors)} 张失败"
+            msg += i18n.t("delete_failed", n=len(errors))
         self.statusBar().showMessage(msg)
 
     def run_dedup(self):
         if not self.records:
-            QMessageBox.information(self, APP_NAME, "先扫描或加载结果。")
+            QMessageBox.information(self, i18n.t("app_name"),
+                                    i18n.t("dedup_none"))
             return
         if self.dedup_worker and self.dedup_worker.isRunning():
             return
         ans = QMessageBox.question(
-            self, APP_NAME,
-            "在 30 秒时间窗内找相似照片，把每组里较不清晰的标记为淘汰？\n\n"
-            "只标记，不会删除原图。",
+            self, i18n.t("app_name"), i18n.t("dedup_confirm"),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         if ans != QMessageBox.Yes:
             return
         self.btn_dedup.setEnabled(False)
-        self.btn_dedup.setText("检测中…")
+        self.btn_dedup.setText(i18n.t("dup_running"))
         thr = int(self.dup_combo.currentData())
         self.dedup_worker = DedupWorker(self.outdir, self.records, thr)
         self.dedup_worker.done.connect(self.on_dedup_done)
@@ -1889,15 +2050,16 @@ class MainWindow(QMainWindow):
 
     def on_dedup_done(self, res):
         self.btn_dedup.setEnabled(True)
-        self.btn_dedup.setText("查找重复")
-        self.statusBar().showMessage(
-            f"找到 {res['groups']} 组重复，已标记 {res['marked']} 张为淘汰")
+        self.btn_dedup.setText(i18n.t("dup_btn"))
+        self.statusBar().showMessage(i18n.t(
+            "dedup_done", groups=res["groups"], marked=res["marked"]))
         self.load_output(self.outdir)
 
     def on_dedup_failed(self, msg):
         self.btn_dedup.setEnabled(True)
-        self.btn_dedup.setText("查找重复")
-        QMessageBox.critical(self, APP_NAME, "重复检测失败：" + msg)
+        self.btn_dedup.setText(i18n.t("dup_btn"))
+        QMessageBox.critical(self, i18n.t("app_name"),
+                             i18n.t("dedup_failed", msg=msg))
 
 
 def fmt_dur(sec):
@@ -1907,6 +2069,28 @@ def fmt_dur(sec):
 
 
 # ------------------------------------------------------------ 启动
+
+def pick_language():
+    """CLI --lang > CULLBENCH_LANG > saved setting > system locale."""
+    forced = None
+    for i, a in enumerate(sys.argv):
+        if a == "--lang" and i + 1 < len(sys.argv):
+            forced = sys.argv[i + 1]
+        elif a.startswith("--lang="):
+            forced = a.split("=", 1)[1]
+    env = (os.environ.get("CULLBENCH_LANG")
+           or os.environ.get("SELECTION_DESK_LANG"))
+    saved = QSettings("SelectionDesk", "SelectionDesk").value("language", "")
+    for cand in (forced, env, saved):
+        if not cand:
+            continue
+        value = str(cand).strip().lower()
+        if value.startswith("zh"):
+            return "zh"
+        if value.startswith("en"):
+            return "en"
+    return "zh" if QLocale.system().name().lower().startswith("zh") else "en"
+
 
 def main():
     # 打包自检：--check 图片 --shot 输出.jpg —— 验证冻结后的 RAW/HEIF 解码
@@ -1929,7 +2113,8 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setOrganizationName("SelectionDesk")
-    app.setFont(QFont("Microsoft YaHei UI", 9))
+    i18n.set_language(pick_language())
+    app.setFont(ui_font(9))
     icon_path = BASE / "app.ico"
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
