@@ -1,4 +1,6 @@
 # 选片台 · CullBench
+前言：这是一位对coding一窍不通的摄影爱好者借助Claude Code+DeepSeek许愿式开发出的选片工具，旨在解决本人从自己使用A7RV拍摄中发现的痛点：拍摄中经常有虚焦、动态模糊或其他质量/曝光问题的图，不幸本人喜欢多(制)张(造)连(拉)拍(圾)，raw文件又太大，人肉一张张点开分辨再筛选太耗精力，而这种重复劳动恰好是AI适于帮助解决的。上述痛点被该工具较好地解决后，又为其添加了按识别的照片主题使用CLIP进行分类方便筛选的功能。此后，本人贪得无厌继续许愿，为其加上LAION审美模型冀其帮助筛选出拍得“不好”的照片（但经测试感觉这模型审美不咋样）虽然成品较(非)为(常)简陋，但我认为其中的一些思路可以为更多有需要的开发者提供参考（以及节省开发类似软件时花的token），故上传至GitHub开源（我不行了为什么我会写出这种风格的文字）
+本README.md文件除了上面几行字为本人所写外几乎都由蓝色大肥鱼生成（因为我根本不知道正经的README咋写qaq）
 
 **English TL;DR** — CullBench is a local-first desktop culling desk for camera
 RAW/JPEG/HEIF files. It reads only the first 6 MB of each file to pull the
@@ -17,7 +19,7 @@ never deleted — rejects go to the system trash. MIT licensed.
 Canon EOS R5（CR3）、Nikon D2H（NEF）、Fujifilm S5000（RAF）、Olympus
 C5050（ORF）、Panasonic LX7（RW2）以及 HEIC。
 
-## 为什么不是又一个选片工具
+## 有哪些有价值的内容寓于其中
 
 ### 1. 只读文件头 6 MB，用内嵌预览代替解码主图
 
@@ -133,44 +135,8 @@ dHash；`find_duplicates()` 只在 30 秒时间窗内两两比较，汉明距离
 
 ## 安装
 
-需要 Python 3.10+（Windows 10/11 实测；Linux/macOS 未做 GUI 实测）。
-
-```bash
-git clone <仓库地址> cullbench
-cd cullbench
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-国内网络可用清华镜像：
-
-```bash
-pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
-```
-
-启动源码版：Windows 双击 `run.bat`，Linux/macOS 运行 `./run.sh`，或直接：
-
-```bash
-python selection_desk.py
-```
-
-打包版（可选）：
-
-```bash
-pyinstaller --noconfirm --clean --windowed --name SelectionDesk --icon app.ico \
-  --collect-binaries rawpy --collect-binaries pillow_heif \
-  --hidden-import send2trash --hidden-import pillow_heif --hidden-import _pillow_heif \
-  --exclude-module torch --exclude-module transformers --exclude-module cv2 \
-  --exclude-module av --exclude-module onnxruntime --exclude-module matplotlib \
-  --exclude-module yt_dlp --exclude-module PySide6.QtWebEngineCore \
-  selection_desk.py
-```
-
-把 `dist/SelectionDesk/` 整个目录复制到任意位置即可。若打包后 HEIF 解码失败，
-用 `--add-binary` 指向你环境里的 `libheif-*.dll`。
-`--check <图片> --shot <输出.jpg>` 可用于验证打包后的 RAW/HEIF 解码。
+好问题，我也不知道咋安装，克劳德扣德帮我装的（）
+反正源代码什么的都在了，各位不论是技术大佬还是有AI Agent的普通人应该都不愁没法安装吧（）
 
 ## 两种用法
 
@@ -297,7 +263,7 @@ python -m pytest tests/ -q
 
 ## 许可证
 
-MIT，版权人 `yimengqianxiao`（见 `LICENSE`）。第三方组件与模型权重
+MIT，版权人 [yimengqianxiao](https://github.com/yimengqianxiao)（见 `LICENSE`）。第三方组件与模型权重
 的许可证见 `THIRD_PARTY_NOTICES`：PySide6 为 LGPLv3，rawpy/LibRaw 为
 MIT + LGPL-2.1/CDDL，pillow-heif 为 BSD-3，LAION 审美头为 Apache-2.0。
 分发内置 Qt 的二进制版本时请按 LGPLv3 附上许可证文本。
