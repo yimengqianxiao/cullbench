@@ -1,0 +1,77 @@
+THIRD-PARTY NOTICES
+===================
+
+本项目的源代码以 MIT 许可证发布（见 LICENSE）。运行或分发本项目的二进制
+版本时会用到下列第三方组件。各组件版权归其作者所有，许可证以各自上游仓库
+为准；本文件不是法律意见。
+
+核心依赖
+--------
+
+PySide6 / Qt for Python
+  License: LGPL-3.0（Qt 本身为 LGPL-3.0 / GPL / 商业许可三选一）
+  https://www.qt.io/qt-licensing
+  说明：本项目不打包 Qt 源码。若分发内置 Qt 的 exe，请遵守 LGPLv3：
+  附带许可证文本、保留版权声明，并允许用户替换 Qt 动态库。
+
+rawpy
+  License: MIT
+  https://github.com/letmaik/rawpy
+
+LibRaw（rawpy 内置/依赖的解码库）
+  License: LGPL-2.1 或 CDDL-1.0（双许可）
+  https://www.libraw.org/
+
+Pillow
+  License: MIT-CMU (HPND)
+  https://python-pillow.org/
+
+pillow-heif
+  License: BSD-3-Clause
+  https://github.com/bigcat88/pillow_heif
+
+libheif（pillow-heif 运行时依赖）
+  License: LGPL-3.0
+  https://github.com/strukturag/libheif
+
+NumPy
+  License: BSD-3-Clause
+  https://numpy.org/
+
+SciPy
+  License: BSD-3-Clause
+  https://scipy.org/
+
+ExifRead
+  License: BSD-3-Clause
+  https://github.com/ianare/exif-py
+
+Send2Trash
+  License: BSD-3-Clause
+  https://github.com/arsenetar/send2trash
+
+可选依赖（主题分类 / 审美分）
+-----------------------------
+
+PyTorch
+  License: BSD-3-Clause
+  https://pytorch.org/
+
+Hugging Face Transformers
+  License: Apache-2.0
+  https://github.com/huggingface/transformers
+
+OpenAI CLIP 权重（openai/clip-vit-base-patch32、openai/clip-vit-large-patch14）
+  模型卡未单独声明许可证；OpenAI CLIP 代码仓库为 MIT。
+  再分发权重前请自行核对上游条款。
+  https://huggingface.co/openai/clip-vit-base-patch32
+
+LAION improved-aesthetic-predictor
+  权重文件 sac+logos+ava1-l14-linearMSE.pth（本项目内命名为 aesthetic_head.pth）
+  License: Apache-2.0（上游仓库 LICENSE，2026-12 核对）
+  https://github.com/christophschuhmann/improved-aesthetic-predictor
+
+图标
+----
+
+app.ico 为本项目自制，随本项目以 MIT 发布。

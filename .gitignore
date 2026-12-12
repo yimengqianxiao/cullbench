@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Runtime output / logs
+out/
+*.log
+SelectionDesk.log
+
+# Local models (never commit weights)
+models/
+*.pth
+*.pt
+*.bin
+*.onnx
+
+# Internal handoff doc (contains local paths)
+OPENSOURCE_PLAN.md
+
+# Legacy browser UI — kept on disk for history, not part of this repo
+gui.py
+static/
+templates/
+reanalyze.py
+
+# Machine-specific launchers / app-library bookkeeping
+.applibrary
+photo_gui.bat
+make_shortcut.ps1
+
+# Temp test artifacts
+_pkgtest.*
+_pkg_*.jpg
+installed_*.jpg
+_shot_test.jpg
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,5 @@
+# Optional: only needed for CLIP theme classification and LAION aesthetic scores.
+# Models are ~2.2 GB and are never bundled with this repo.
+torch>=2.0
+transformers>=4.40
+huggingface_hub>=0.23
