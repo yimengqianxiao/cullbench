@@ -2,7 +2,6 @@
 
 [简体中文](README.md) | **English**
 
-## Preface
 
 A culling tool wish-built by a photographer who knows nothing about coding, with Claude Code + DeepSeek.
 
