@@ -17,6 +17,8 @@ The interface is bilingual (English / 简体中文). It follows the system langu
 
 ![English UI](docs/screenshot-en.png)
 
+*Sample images in the screenshot are CC0 (public domain), from [Wikimedia Commons](https://commons.wikimedia.org/), and contain no people or faces.*
+
 No browser, no local server. A native window scans camera photos, compares sharpness within shooting sessions, checks exposure, lets you keep/reject manually, and moves rejects to the system trash in bulk.
 
 Tested on: Windows 11, Python 3.12; sample files from Sony A7R V (61 MP ARW/DNG), Canon EOS R5 (CR3), Nikon D2H (NEF), Fujifilm S5000 (RAF), Olympus C5050 (ORF), Panasonic LX7 (RW2), and HEIC.

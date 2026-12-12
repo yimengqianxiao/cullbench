@@ -20,6 +20,8 @@
 
 ![界面截图](docs/screenshot.png)
 
+*截图中的样片来自 [Wikimedia Commons](https://commons.wikimedia.org/)，均为 CC0（公有领域）图片，且不含人脸。*
+
 不依赖浏览器、不启动本地服务器。原生窗口扫描相机照片，按场次比较锐度、
 检查曝光，手动保留/淘汰，并把废片批量移到回收站。
 
