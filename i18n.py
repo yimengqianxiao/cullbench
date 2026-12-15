@@ -79,6 +79,10 @@ STRINGS = {
     "filter_all": {"en": "All", "zh": "全部"},
     "filter_quality": {"en": "Quality", "zh": "质量问题"},
     "filter_exposure": {"en": "Exposure", "zh": "曝光问题"},
+    "filter_aesthetic_low": {"en": "Low aesthetic", "zh": "审美偏低"},
+    "filter_aesthetic_low_tip": {
+        "en": "Lowest 10% by LAION aesthetic score, for reference only",
+        "zh": "LAION 审美分最低的 10%，仅作参考"},
     "filter_warn": {"en": "Watch", "zh": "留意"},
     "filter_ok": {"en": "Good", "zh": "正常"},
     "filter_keep": {"en": "Kept", "zh": "已保留"},
@@ -163,6 +167,8 @@ STRINGS = {
     "card_pct": {"en": "Session P{pct}", "zh": "场次 P{pct}"},
     "badge_dup": {"en": "Duplicate", "zh": "重复"},
     "badge_dup_keep": {"en": "Duplicate · best", "zh": "重复·最佳"},
+    "card_aesthetic": {"en": "Aesthetic {v}", "zh": "审美 {v}"},
+    "info_aesthetic": {"en": "Aesthetic {v}", "zh": "审美分 {v}"},
     "header_count": {"en": "{n} photos", "zh": "{n} 张"},
 
     # ---------------------------------------------------------- 右键菜单

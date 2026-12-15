@@ -26,8 +26,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import (QAbstractListModel, QEvent, QItemSelectionModel,
-                            QLocale, QModelIndex, QPoint, QRectF, QSettings,
+from PySide6.QtCore import (QAbstractListModel, QEvent, QItemSelection,
+                            QItemSelectionModel, QLocale, QModelIndex, QPoint,
+                            QRectF, QSettings,
                             QSize, Qt, QThread, QTimer, Signal)
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QImage,
                            QKeySequence, QPainter, QPen, QPixmap, QPixmapCache,
@@ -706,6 +707,10 @@ class CardDelegate(QStyledItemDelegate):
                            "#f85149" if f in BAD_FLAGS else "#d29922"))
         if rec.get("theme"):
             badges.append((i18n.theme_name(rec["theme"]), "#1f6feb"))
+        aes = rec.get("aesthetic") or 0
+        if aes > 0:
+            badges.append((i18n.t("card_aesthetic", v=f"{aes:.1f}"),
+                           "#c9a0ff"))
         bx = x0
         bw_avail = w
         painter.setFont(ui_font(8))
@@ -861,6 +866,9 @@ class PreviewDialog(QDialog):
         if rec.get("aniso"):
             parts.append(i18n.t("info_aniso", a=f"{rec['aniso']:.2f}",
                                 c=f"{rec.get('contrast', 0):.0f}"))
+        if rec.get("aesthetic"):
+            parts.append(i18n.t("info_aesthetic",
+                                v=f"{rec['aesthetic']:.1f}"))
         if rec.get("flags"):
             sep = "、" if i18n.LANG == "zh" else " · "
             parts.append(i18n.t(
@@ -924,7 +932,8 @@ class PreviewDialog(QDialog):
 
 FILTERS = [
     ("all", "filter_all"), ("quality", "filter_quality"),
-    ("exposure", "filter_exposure"), ("warn", "filter_warn"),
+    ("exposure", "filter_exposure"),
+    ("aesthetic_low", "filter_aesthetic_low"), ("warn", "filter_warn"),
     ("ok", "filter_ok"), ("keep", "filter_keep"),
     ("reject", "filter_reject"), ("dup", "filter_dup"),
     ("manual", "filter_manual"),
@@ -1337,6 +1346,8 @@ class MainWindow(QMainWindow):
         self.search_edit.setPlaceholderText(i18n.t("search_placeholder"))
         for key, label_key in FILTERS:
             self.filter_buttons[key].setText(i18n.t(label_key))
+        self.filter_buttons["aesthetic_low"].setToolTip(
+            i18n.t("filter_aesthetic_low_tip"))
         self.sort_combo.setToolTip(i18n.t("sort_tip"))
         self._reload_combo(self.sort_combo, SORTS)
         self._reload_combo(self.group_combo, GROUPS)
@@ -1660,6 +1671,10 @@ class MainWindow(QMainWindow):
                 continue
             if f == "exposure" and not flags & EXPOSURE_FLAGS:
                 continue
+            if f == "aesthetic_low":
+                aes = r.get("aesthetic") or 0
+                if not (aes > 0 and aes <= self.aes_threshold):
+                    continue
             if f in ("warn", "ok") and r.get("level") != f:
                 continue
             if f in ("keep", "reject") and r.get("decision") != f:
@@ -1792,7 +1807,11 @@ class MainWindow(QMainWindow):
 
         counts = {
             "all": c["total"], "quality": c["quality"],
-            "exposure": c["exposure"], "warn": c["warn"], "ok": c["ok"],
+            "exposure": c["exposure"],
+            "aesthetic_low": sum(
+                1 for r in self.records
+                if 0 < (r.get("aesthetic") or 0) <= self.aes_threshold),
+            "warn": c["warn"], "ok": c["ok"],
             "keep": c["keep"], "reject": c["reject"], "dup": c["dup"],
             "manual": c["manualReject"],
         }
@@ -1898,8 +1917,8 @@ class MainWindow(QMainWindow):
             return
         # 一次选中整个区间，比逐个 select 快；表头行不可选，会被跳过
         first, last = 0, self.model.rowCount() - 1
-        sel.select(self.model.index(first),
-                   self.model.index(last),
+        sel.select(QItemSelection(self.model.index(first),
+                                  self.model.index(last)),
                    QItemSelectionModel.Select)
         self._update_actions()
 
