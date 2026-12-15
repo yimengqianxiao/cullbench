@@ -12,6 +12,8 @@ htmlcov/
 build/
 dist/
 *.spec
+!packaging/SelectionDesk.spec
+packaging/app.icns
 
 # Runtime output / logs
 out/

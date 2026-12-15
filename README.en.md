@@ -105,6 +105,22 @@ The extension list covers LibRaw's common range, but **we do not claim support f
 
 ## Installation
 
+### Download a prebuilt release (recommended, no Python needed)
+
+Grab the archive for your OS from [Releases](https://github.com/yimengqianxiao/cullbench/releases/latest) and extract it:
+
+| OS | File | How to run |
+|---|---|---|
+| Windows 10/11 x64 | `CullBench-*-windows-x64.zip` | Double-click `SelectionDesk\SelectionDesk.exe` |
+| macOS (Apple Silicon) | `CullBench-*-macos-arm64.zip` | Open `SelectionDesk.app` |
+| macOS (Intel) | `CullBench-*-macos-x64.zip` | Same |
+| Linux x64 | `CullBench-*-linux-x64.tar.gz` | Run `SelectionDesk/SelectionDesk` (needs `libgl1`, `libegl1`, `libxkbcommon0`) |
+
+The macOS build is unsigned: if macOS refuses to open it, right-click → Open, or run `xattr -dr com.apple.quarantine SelectionDesk.app`.
+The optional theme/aesthetic models are not bundled; download them separately as in step 4 below.
+
+To run from source instead:
+
 First edition: good question — I have no idea how to install it either; Claude Code did it for me ().
 Anyway, the source is all here; whether you're a seasoned developer or just someone with an AI agent, installation shouldn't be a problem ().
 

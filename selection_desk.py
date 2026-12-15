@@ -2115,9 +2115,11 @@ def main():
     app.setOrganizationName("SelectionDesk")
     i18n.set_language(pick_language())
     app.setFont(ui_font(9))
-    icon_path = BASE / "app.ico"
-    if icon_path.exists():
-        app.setWindowIcon(QIcon(str(icon_path)))
+    for _base in (BASE, Path(getattr(sys, "_MEIPASS", BASE))):
+        icon_path = _base / "app.ico"
+        if icon_path.exists():
+            app.setWindowIcon(QIcon(str(icon_path)))
+            break
 
     win = MainWindow()
 

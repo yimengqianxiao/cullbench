@@ -146,6 +146,22 @@ dHash；`find_duplicates()` 只在 30 秒时间窗内两两比较，汉明距离
 
 ## 安装
 
+### 直接下载（推荐，无需装 Python）
+
+到 [Releases](https://github.com/yimengqianxiao/cullbench/releases/latest) 下载对应系统的压缩包，解压即用：
+
+| 系统 | 文件 | 使用方式 |
+|---|---|---|
+| Windows 10/11 x64 | `CullBench-*-windows-x64.zip` | 解压后双击 `SelectionDesk\SelectionDesk.exe` |
+| macOS (Apple Silicon) | `CullBench-*-macos-arm64.zip` | 解压后打开 `SelectionDesk.app` |
+| macOS (Intel) | `CullBench-*-macos-x64.zip` | 同上 |
+| Linux x64 | `CullBench-*-linux-x64.tar.gz` | 解压后运行 `SelectionDesk/SelectionDesk`（需 `libgl1`、`libegl1`、`libxkbcommon0`） |
+
+macOS 包未签名：首次打开若提示“无法验证开发者”，请右键 → 打开；或执行 `xattr -dr com.apple.quarantine SelectionDesk.app`。
+主题分类与审美模型不包含在压缩包里，需要时按下面第 4 步单独下载。
+
+以下是从源码运行的步骤：
+
 一编：好问题，我也不知道咋安装，克劳德扣德帮我装的（）
 反正源代码什么的都在了，各位不论是技术大佬还是有AI Agent的普通人应该都不愁没法安装吧（）
 
