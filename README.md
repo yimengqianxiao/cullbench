@@ -153,8 +153,7 @@ dHash；`find_duplicates()` 只在 30 秒时间窗内两两比较，汉明距离
 | 系统 | 文件 | 使用方式 |
 |---|---|---|
 | Windows 10/11 x64 | `CullBench-*-windows-x64.zip` | 解压后双击 `SelectionDesk\SelectionDesk.exe` |
-| macOS (Apple Silicon) | `CullBench-*-macos-arm64.zip` | 解压后打开 `SelectionDesk.app` |
-| macOS (Intel) | `CullBench-*-macos-x64.zip` | 同上 |
+| macOS (Intel / Apple Silicon) | `CullBench-*-macos-x64.zip` | 解压后打开 `SelectionDesk.app`（Apple Silicon 需 Rosetta 2：`softwareupdate --install-rosetta`） |
 | Linux x64 | `CullBench-*-linux-x64.tar.gz` | 解压后运行 `SelectionDesk/SelectionDesk`（需 `libgl1`、`libegl1`、`libxkbcommon0`） |
 
 macOS 包未签名：首次打开若提示“无法验证开发者”，请右键 → 打开；或执行 `xattr -dr com.apple.quarantine SelectionDesk.app`。

@@ -112,8 +112,7 @@ Grab the archive for your OS from [Releases](https://github.com/yimengqianxiao/c
 | OS | File | How to run |
 |---|---|---|
 | Windows 10/11 x64 | `CullBench-*-windows-x64.zip` | Double-click `SelectionDesk\SelectionDesk.exe` |
-| macOS (Apple Silicon) | `CullBench-*-macos-arm64.zip` | Open `SelectionDesk.app` |
-| macOS (Intel) | `CullBench-*-macos-x64.zip` | Same |
+| macOS (Intel / Apple Silicon) | `CullBench-*-macos-x64.zip` | Open `SelectionDesk.app` (Apple Silicon needs Rosetta 2: `softwareupdate --install-rosetta`) |
 | Linux x64 | `CullBench-*-linux-x64.tar.gz` | Run `SelectionDesk/SelectionDesk` (needs `libgl1`, `libegl1`, `libxkbcommon0`) |
 
 The macOS build is unsigned: if macOS refuses to open it, right-click → Open, or run `xattr -dr com.apple.quarantine SelectionDesk.app`.
