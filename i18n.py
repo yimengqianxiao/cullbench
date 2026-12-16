@@ -114,6 +114,35 @@ STRINGS = {
         "en": "Group similar photos within 30 s; keep the sharpest in each group and mark the rest rejected",
         "zh": "30 秒内相似照片分组，每组最清晰的保留，其余标记淘汰"},
     "dup_running": {"en": "Checking…", "zh": "检测中…"},
+    "aesthetic_btn": {"en": "Score aesthetics", "zh": "计算审美分"},
+    "aesthetic_tip": {
+        "en": "Run local LAION aesthetic scoring for the current results (requires the optional models)",
+        "zh": "为当前结果计算 LAION 审美分（需要可选审美模型）"},
+    "aesthetic_running": {"en": "Scoring…", "zh": "打分中…"},
+    "aesthetic_loading": {"en": "Loading aesthetic model…",
+                          "zh": "正在加载审美模型…"},
+    "aesthetic_progress_fmt": {
+        "en": "Aesthetics {done}/{total}  elapsed {elapsed}",
+        "zh": "审美打分 {done}/{total}  已用 {elapsed}"},
+    "status_scoring": {"en": "Scoring aesthetics for {n} photos …",
+                       "zh": "正在为 {n} 张照片计算审美分 …"},
+    "aesthetic_done": {
+        "en": "Aesthetic scoring complete: {new} new, {total} total",
+        "zh": "审美分完成：新打分 {new} 张，共 {total} 张"},
+    "aesthetic_failed": {"en": "Aesthetic scoring failed: {msg}",
+                         "zh": "审美打分失败：{msg}"},
+    "aesthetic_up_to_date": {
+        "en": "All {n} photos already have aesthetic scores.",
+        "zh": "当前 {n} 张照片都已计算过审美分。"},
+    "aesthetic_no_python": {
+        "en": "Aesthetic scoring needs a Python interpreter with torch and transformers installed (see requirements-models.txt), or set CULLBENCH_PYTHON.",
+        "zh": "审美打分需要带 torch 和 transformers 的 Python 环境（见 requirements-models.txt），也可以设置环境变量 CULLBENCH_PYTHON。"},
+    "choose_model_folder_title": {
+        "en": "Choose the model folder (contains clip-vit-large-patch14 and aesthetic_head.pth)",
+        "zh": "选择模型目录（内含 clip-vit-large-patch14 和 aesthetic_head.pth）"},
+    "model_dir_invalid": {
+        "en": "That folder does not contain clip-vit-large-patch14/ and aesthetic_head.pth. Please choose the model root folder.",
+        "zh": "该目录里没有 clip-vit-large-patch14 文件夹和 aesthetic_head.pth，请选择模型根目录。"},
     "select_all": {"en": "Select all shown", "zh": "全选当前筛选"},
     "delete": {"en": "Move to Trash", "zh": "移到回收站"},
     "refresh": {"en": "Refresh results", "zh": "刷新结果"},

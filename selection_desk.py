@@ -19,6 +19,8 @@ import hashlib
 import json
 import logging
 import os
+import shutil
+import subprocess
 import sys
 import time
 import traceback
@@ -444,6 +446,103 @@ class DedupWorker(QThread):
         except Exception as e:  # noqa: BLE001
             logging.exception("dedup failed")
             self.failed.emit(str(e))
+
+
+def aesthetic_script_path():
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", BASE)) / "aesthetic.py"
+    return BASE / "aesthetic.py"
+
+
+def find_aesthetic_python():
+    """审美打分需要 torch/transformers；打包版借用系统 Python 运行脚本。"""
+    forced = os.environ.get("CULLBENCH_PYTHON") or os.environ.get("PHOTO_PYTHON")
+    if forced:
+        return forced
+    if not getattr(sys, "frozen", False):
+        return sys.executable
+    for name in ("python", "python3"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return ""
+
+
+def valid_model_dir(path):
+    if not path:
+        return False
+    p = Path(path)
+    return ((p / "clip-vit-large-patch14").is_dir()
+            and (p / "aesthetic_head.pth").is_file())
+
+
+class AestheticWorker(QThread):
+    progress = Signal(int, int)
+    done = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, outdir, python, script, model_dir):
+        super().__init__()
+        self.outdir, self.python = outdir, python
+        self.script, self.model_dir = script, model_dir
+        self._proc = None
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+        proc = self._proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+
+    def run(self):
+        cmd = [self.python, "-u", str(self.script), str(self.outdir),
+               "--progress-json", "--model-dir", str(self.model_dir)]
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        env["PHOTO_MODELS_DIR"] = str(self.model_dir)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        tail = []
+        result = None
+        try:
+            self._proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+                errors="replace", bufsize=1, env=env,
+                creationflags=flags)
+            for raw in self._proc.stdout:
+                line = raw.rstrip("\r\n")
+                if line.startswith("@@PROGRESS "):
+                    parts = line.split()
+                    if len(parts) == 3:
+                        self.progress.emit(int(parts[1]), int(parts[2]))
+                elif line.startswith("@@DONE "):
+                    parts = line.split()
+                    if len(parts) == 3:
+                        result = {"new": int(parts[1]),
+                                  "total": int(parts[2])}
+                elif line:
+                    tail.append(line)
+                    if len(tail) > 12:
+                        tail.pop(0)
+            code = self._proc.wait()
+        except Exception as e:  # noqa: BLE001
+            logging.exception("aesthetic failed")
+            self.failed.emit(str(e))
+            return
+        finally:
+            self._proc = None
+        if self.cancelled:
+            self.failed.emit("cancelled")
+            return
+        if code != 0:
+            msg = "\n".join(tail[-8:]) or f"exit code {code}"
+            self.failed.emit(msg)
+            return
+        self.done.emit(result or {"new": 0, "total": 0})
 
 
 class PreviewWorker(QThread):
@@ -1048,9 +1147,11 @@ class MainWindow(QMainWindow):
         self.selected_paths = set()
         self.worker = None
         self.dedup_worker = None
+        self.aesthetic_worker = None
         self.preview_dialog = None
         self.scan_started = 0.0
         self.scan_total = 0
+        self.aes_started = 0.0
         self._visible = []
 
         self._search_timer = QTimer(self)
@@ -1193,6 +1294,8 @@ class MainWindow(QMainWindow):
         self.dup_combo.setCurrentIndex(1)
         self.btn_dedup = QPushButton(i18n.t("dup_btn"))
         self.btn_dedup.setToolTip(i18n.t("dup_tip"))
+        self.btn_aesthetic = QPushButton(i18n.t("aesthetic_btn"))
+        self.btn_aesthetic.setToolTip(i18n.t("aesthetic_tip"))
         self.btn_select_all = QPushButton(i18n.t("select_all"))
         self.btn_delete = QPushButton(i18n.t("delete"))
         self.btn_delete.setObjectName("danger")
@@ -1203,6 +1306,7 @@ class MainWindow(QMainWindow):
 
         tool_row2.addWidget(self.dup_combo)
         tool_row2.addWidget(self.btn_dedup)
+        tool_row2.addWidget(self.btn_aesthetic)
         tool_row2.addWidget(self.btn_select_all)
         tool_row2.addWidget(self.btn_delete)
         tool_row2.addWidget(self.btn_refresh)
@@ -1277,6 +1381,7 @@ class MainWindow(QMainWindow):
         self.output_combo.currentIndexChanged.connect(self.on_output_combo)
         self.btn_refresh.clicked.connect(self.refresh_results)
         self.btn_dedup.clicked.connect(self.run_dedup)
+        self.btn_aesthetic.clicked.connect(self.run_aesthetic)
         self.btn_select_all.clicked.connect(self.select_all_visible)
         self.btn_delete.clicked.connect(self.delete_selected)
         self.btn_open_output.clicked.connect(self.open_report_dir)
@@ -1354,6 +1459,12 @@ class MainWindow(QMainWindow):
         self._reload_combo(self.dup_combo, DUP_PRESETS)
         self.btn_dedup.setText(i18n.t("dup_btn"))
         self.btn_dedup.setToolTip(i18n.t("dup_tip"))
+        running = bool(self.aesthetic_worker
+                       and self.aesthetic_worker.isRunning())
+        self.btn_aesthetic.setText(
+            i18n.t("aesthetic_running") if running
+            else i18n.t("aesthetic_btn"))
+        self.btn_aesthetic.setToolTip(i18n.t("aesthetic_tip"))
         self.btn_select_all.setText(i18n.t("select_all"))
         self.btn_delete.setText(i18n.t("delete"))
         self.btn_refresh.setText(i18n.t("refresh"))
@@ -1441,6 +1552,9 @@ class MainWindow(QMainWindow):
             self.worker.wait(3000)
         if self.dedup_worker and self.dedup_worker.isRunning():
             self.dedup_worker.wait(3000)
+        if self.aesthetic_worker and self.aesthetic_worker.isRunning():
+            self.aesthetic_worker.cancel()
+            self.aesthetic_worker.wait(3000)
         super().closeEvent(e)
 
     # ---------------------------------------------------------- 拖动
@@ -2079,6 +2193,106 @@ class MainWindow(QMainWindow):
         self.btn_dedup.setText(i18n.t("dup_btn"))
         QMessageBox.critical(self, i18n.t("app_name"),
                              i18n.t("dedup_failed", msg=msg))
+
+    # ---------------------------------------------------------- 审美打分
+
+    def _aesthetic_model_dir(self):
+        candidates = [
+            self.settings.value("model_dir", ""),
+            os.environ.get("PHOTO_MODELS_DIR", ""),
+            str(cull.default_model_root()),
+        ]
+        for cand in candidates:
+            if valid_model_dir(cand):
+                return str(Path(cand))
+        start = next((str(c) for c in candidates
+                      if c and Path(c).exists()), str(Path.home()))
+        while True:
+            d = QFileDialog.getExistingDirectory(
+                self, i18n.t("choose_model_folder_title"), start,
+                QFileDialog.ShowDirsOnly | QFileDialog.DontResolveSymlinks)
+            if not d:
+                return ""
+            if valid_model_dir(d):
+                self.settings.setValue("model_dir", d)
+                return d
+            QMessageBox.warning(self, i18n.t("app_name"),
+                                i18n.t("model_dir_invalid"))
+            start = d
+
+    def run_aesthetic(self):
+        if not self.outdir or not self.records:
+            QMessageBox.information(self, i18n.t("app_name"),
+                                    i18n.t("dedup_none"))
+            return
+        if self.aesthetic_worker and self.aesthetic_worker.isRunning():
+            return
+        missing = [r for r in self.records
+                   if r["path"] not in self.aesthetics]
+        if not missing:
+            QMessageBox.information(
+                self, i18n.t("app_name"),
+                i18n.t("aesthetic_up_to_date", n=len(self.records)))
+            return
+        python = find_aesthetic_python()
+        script = aesthetic_script_path()
+        if not python or not script.exists():
+            QMessageBox.warning(self, i18n.t("app_name"),
+                                i18n.t("aesthetic_no_python"))
+            return
+        model_dir = self._aesthetic_model_dir()
+        if not model_dir:
+            return
+
+        self.aes_started = time.time()
+        self.btn_aesthetic.setEnabled(False)
+        self.btn_aesthetic.setText(i18n.t("aesthetic_running"))
+        self.progress.show()
+        self.progress.setRange(0, 0)
+        self.progress.setFormat(i18n.t("aesthetic_loading"))
+        self.statusBar().showMessage(
+            i18n.t("status_scoring", n=len(missing)))
+        self.aesthetic_worker = AestheticWorker(
+            self.outdir, python, script, model_dir)
+        self.aesthetic_worker.progress.connect(self.on_aesthetic_progress)
+        self.aesthetic_worker.done.connect(self.on_aesthetic_done)
+        self.aesthetic_worker.failed.connect(self.on_aesthetic_failed)
+        self.aesthetic_worker.start()
+
+    def on_aesthetic_progress(self, done, total):
+        if total <= 0:
+            self.progress.setRange(0, 1)
+            self.progress.setValue(0)
+            return
+        self.progress.setRange(0, total)
+        self.progress.setValue(done)
+        elapsed = time.time() - self.aes_started
+        self.progress.setFormat(i18n.t(
+            "aesthetic_progress_fmt", done=done, total=total,
+            elapsed=fmt_dur(elapsed)))
+
+    def on_aesthetic_done(self, res):
+        self.btn_aesthetic.setEnabled(True)
+        self.btn_aesthetic.setText(i18n.t("aesthetic_btn"))
+        self.progress.setRange(0, 1)
+        self.progress.setValue(1)
+        self.progress.setFormat(i18n.t("progress_done"))
+        QTimer.singleShot(1800, self.progress.hide)
+        self.statusBar().showMessage(i18n.t(
+            "aesthetic_done", new=res.get("new", 0),
+            total=res.get("total", 0)))
+        if self.outdir:
+            self.load_output(self.outdir)
+
+    def on_aesthetic_failed(self, msg):
+        self.btn_aesthetic.setEnabled(True)
+        self.btn_aesthetic.setText(i18n.t("aesthetic_btn"))
+        self.progress.hide()
+        if msg == "cancelled":
+            self.statusBar().showMessage(i18n.t("status_cancelled"))
+            return
+        QMessageBox.critical(self, i18n.t("app_name"),
+                             i18n.t("aesthetic_failed", msg=msg))
 
 
 def fmt_dur(sec):

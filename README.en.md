@@ -268,6 +268,7 @@ The UI is available in English and 简体中文 — switch it from the status ba
 2. Wait for the scan to finish; the colors and flags on the thumbnails are the first-pass result.
 3. Use the top filters for "Quality issues" and "Exposure issues"; press Enter to open the large preview, K to keep, R to reject.
 4. When needed, click "Find duplicates"; after confirming, select the rejects and click "Move to trash".
+5. With the optional models installed, click "Score aesthetics" to score the current results right from the app; the first run asks for the model folder and remembers it.
 
 The last result is remembered automatically — reopen the app and continue where you left off.
 
