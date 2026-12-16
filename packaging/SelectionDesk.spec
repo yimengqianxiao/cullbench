@@ -76,7 +76,7 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "CullBench",
             "CFBundleDisplayName": "CullBench",
-            "CFBundleShortVersionString": os.environ.get("CULLBENCH_VERSION", "0.1.0"),
+            "CFBundleShortVersionString": os.environ.get("CULLBENCH_VERSION", "0.1.1"),
             "NSHighResolutionCapable": True,
         },
     )
